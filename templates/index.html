@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NeatSheet — Registration CSV Pre-Flight Validator</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #4f46e5;
+      --primary-hover: #4338ca;
+      --primary-soft: #eef2ff;
+      --success: #10b981;
+      --success-hover: #059669;
+      --success-bg: #ecfdf5;
+      --danger: #ef4444;
+      --danger-bg: #fef2f2;
+      --warning: #f59e0b;
+      --warning-bg: #fffbeb;
+      --radius: 14px;
+      --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 36px 16px 64px;
+    }
+
+    .container {
+      max-width: 1020px;
+      margin: 0 auto;
+    }
+
+    /* Header */
+    .header {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+
+    .header h1 {
+      font-size: 2.1rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #0f172a;
+    }
+
+    .header h1 span {
+      color: var(--primary);
+    }
+
+    .header p {
+      color: var(--muted);
+      margin-top: 6px;
+      font-size: 0.98rem;
+    }
+
+    /* Card */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+
+    .card-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    /* Upload Dropzone */
+    .dropzone {
+      position: relative;
+      border: 2px dashed #cbd5e1;
+      border-radius: 12px;
+      padding: 32px 20px;
+      text-align: center;
+      background: #f8fafc;
+      transition: border-color 0.2s, background 0.2s;
+      cursor: pointer;
+    }
+
+    .dropzone:hover,
+    .dropzone.dragover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .dropzone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .dropzone-title {
+      font-weight: 600;
+      color: #334155;
+      font-size: 1rem;
+    }
+
+    .dropzone-sub {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .file-selected {
+      display: inline-block;
+      margin-top: 10px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    /* Controls */
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 18px;
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.93rem;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .checkbox-label input {
+      width: 17px;
+      height: 17px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    .checkbox-label code {
+      background: #f1f5f9;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 0.85em;
+      color: #334155;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 22px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform 0.1s, background 0.2s, opacity 0.2s;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn:disabled {
+      opacity: 0.7;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-hover);
+    }
+
+    .btn-success {
+      background: var(--success);
+      color: #fff;
+    }
+
+    .btn-success:hover {
+      background: var(--success-hover);
+    }
+
+    /* Loading Banner */
+    #loading {
+      display: none;
+      margin-top: 14px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.9rem;
+      font-weight: 600;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2.5px solid #c7d2fe;
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Alert */
+    .alert-error {
+      background: var(--danger-bg);
+      color: #991b1b;
+      border: 1px solid #fecaca;
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 20px;
+      font-size: 0.93rem;
+      font-weight: 500;
+    }
+
+    /* Stats Grid */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .stat-box {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      background: #f8fafc;
+    }
+
+    .stat-label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .stat-value {
+      font-size: 1.75rem;
+      font-weight: 800;
+      margin-top: 4px;
+      color: #0f172a;
+    }
+
+    .stat-box.ok .stat-value { color: var(--success); }
+    .stat-box.warn .stat-value { color: var(--warning); }
+    .stat-box.err .stat-value { color: var(--danger); }
+
+    /* Issue Details */
+    .details-box {
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+      margin-top: 8px;
+      font-size: 0.92rem;
+    }
+
+    .details-box p {
+      margin-bottom: 6px;
+    }
+
+    .details-list {
+      margin-top: 6px;
+      padding-left: 20px;
+      color: #92400e;
+    }
+
+    .text-danger { color: var(--danger); font-weight: 600; }
+    .text-success { color: var(--success); font-weight: 600; }
+
+    /* Search Input */
+    .search-input {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+      width: 240px;
+      max-width: 100%;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .search-input:focus {
+      border-color: var(--primary);
+    }
+
+    /* Data Table (styles preview_html output from pandas) */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    .table-wrap table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      min-width: 650px;
+    }
+
+    .table-wrap thead {
+      background: #f1f5f9;
+      text-align: left;
+    }
+
+    .table-wrap th {
+      padding: 12px 14px;
+      font-weight: 700;
+      color: #334155;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .table-wrap td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .table-wrap tbody tr:nth-child(even) {
+      background: #fafbfd;
+    }
+
+    .table-wrap tbody tr:hover {
+      background: var(--primary-soft);
+    }
+
+    .table-wrap tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* True / False Pills */
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    .badge-true {
+      background: var(--success-bg);
+      color: #047857;
+    }
+
+    .badge-false {
+      background: var(--danger-bg);
+      color: #b91c1c;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>Neat<span>Sheet</span></h1>
+      <p>Clean, validate, and standardize event registration CSVs before sending certificates.</p>
+    </div>
+
+    {% if error %}
+      <div class="alert-error">{{ error }}</div>
+    {% endif %}
+
+    <!-- Upload Card -->
+    <div class="card">
+      <form id="uploadForm" method="POST" enctype="multipart/form-data">
+        <div class="dropzone" id="dropzone">
+          <div class="dropzone-title">Click to choose or drag &amp; drop your file here</div>
+          <div class="dropzone-sub">Supports .csv and .xlsx files</div>
+          <div id="fileName" class="file-selected" style="display: none;"></div>
+          <input type="file" name="file" id="file" accept=".csv,.xlsx" required />
+        </div>
+
+        <div class="controls-row">
+          <label class="checkbox-label" for="use_ai">
+            <input type="checkbox" name="use_ai" id="use_ai" checked />
+            Use Gemini AI fallback for unknown college names (if <code>GEMINI_API_KEY</code> is set)
+          </label>
+          <button type="submit" id="submitBtn" class="btn btn-primary">Validate &amp; Clean</button>
+        </div>
+
+        <div id="loading">
+          <span class="spinner"></span>
+          <span>Cleaning data &amp; resolving unknown colleges with Gemini... please wait.</span>
+        </div>
+      </form>
+    </div>
+
+    <!-- Report Card -->
+    {% if report %}
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Pre-Flight Report</div>
+          <a href="/download" class="btn btn-success">Download Cleaned CSV</a>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-label">Total Rows</div>
+            <div class="stat-value">{{ report.rows }}</div>
+          </div>
+          <div class="stat-box ok">
+            <div class="stat-label">Colleges Standardized</div>
+            <div class="stat-value">{{ report.colleges_standardized }}</div>
+          </div>
+          <div class="stat-box {% if report.invalid_usns %}err{% else %}ok{% endif %}">
+            <div class="stat-label">Invalid USNs</div>
+            <div class="stat-value">{{ report.invalid_usns | length }}</div>
+          </div>
+          <div class="stat-box {% if report.duplicate_teams %}warn{% else %}ok{% endif %}">
+            <div class="stat-label">Duplicate Teams</div>
+            <div class="stat-value">{{ report.duplicate_teams | length }}</div>
+          </div>
+        </div>
+
+        <div class="details-box">
+          <p>
+            <strong>Invalid USNs ({{ report.invalid_usns | length }}):</strong>
+            {% if report.invalid_usns %}
+              <span class="text-danger">{{ report.invalid_usns | join(", ") }}</span>
+            {% else %}
+              <span class="text-success">None</span>
+            {% endif %}
+          </p>
+
+          <p>
+            <strong>Possible duplicate teams ({{ report.duplicate_teams | length }}):</strong>
+            {% if report.duplicate_teams %}
+              <ul class="details-list">
+                {% for a, b in report.duplicate_teams %}
+                  <li>"{{ a }}" &harr; "{{ b }}"</li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <span class="text-success">None</span>
+            {% endif %}
+          </p>
+        </div>
+      </div>
+    {% endif %}
+
+    <!-- Preview Table Card -->
+    {% if preview_html %}
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Cleaned Data Preview <small style="color: var(--muted); font-weight: 500;">(first 50 rows)</small></div>
+          <input type="text" id="tableSearch" class="search-input" placeholder="Search rows..." />
+        </div>
+        <div class="table-wrap" id="tableWrap">
+          {{ preview_html | safe }}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+  <script>
+    // Drag-and-drop + show selected filename
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("file");
+    const fileNameEl = document.getElementById("fileName");
+
+    function updateFileName() {
+      if (fileInput.files && fileInput.files.length > 0) {
+        fileNameEl.textContent = "Selected: " + fileInput.files[0].name;
+        fileNameEl.style.display = "inline-block";
+      } else {
+        fileNameEl.style.display = "none";
+      }
+    }
+
+    fileInput.addEventListener("change", updateFileName);
+
+    ["dragenter", "dragover"].forEach((evt) => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.add("dragover");
+      });
+    });
+
+    ["dragleave", "drop"].forEach((evt) => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("dragover");
+      });
+    });
+
+    dropzone.addEventListener("drop", (e) => {
+      if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        fileInput.files = e.dataTransfer.files;
+        updateFileName();
+      }
+    });
+
+    // Show loading spinner & prevent double-submit
+    const uploadForm = document.getElementById("uploadForm");
+    const submitBtn = document.getElementById("submitBtn");
+    const loadingEl = document.getElementById("loading");
+
+    uploadForm.addEventListener("submit", () => {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Processing...";
+      loadingEl.style.display = "flex";
+    });
+
+    // Turn True/False text cells into styled badges inside preview_html table
+    const tableWrap = document.getElementById("tableWrap");
+    if (tableWrap) {
+      tableWrap.querySelectorAll("td").forEach((td) => {
+        const val = td.textContent.trim();
+        if (val === "True") {
+          td.innerHTML = '<span class="badge badge-true">True</span>';
+        } else if (val === "False") {
+          td.innerHTML = '<span class="badge badge-false">False</span>';
+        }
+      });
+    }
+
+    // Live search filter for preview table
+    const tableSearch = document.getElementById("tableSearch");
+    if (tableSearch && tableWrap) {
+      tableSearch.addEventListener("input", () => {
+        const query = tableSearch.value.toLowerCase();
+        tableWrap.querySelectorAll("tbody tr").forEach((row) => {
+          row.style.display = row.textContent.toLowerCase().includes(query) ? "" : "none";
+        });
+      });
+    }
+  </script>
+</body>
+</html>
