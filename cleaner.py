@@ -25,11 +25,19 @@ CITY_NOISE = {
 }
 
 ALIASES_PATH = Path(__file__).resolve().parent / "aliases.json"
+BRANCH_ALIASES_PATH = Path(__file__).resolve().parent / "branch_aliases.json"
 
 
 def load_aliases() -> Dict[str, str]:
     if ALIASES_PATH.exists():
         with open(ALIASES_PATH, "r", encoding="utf-8") as f:
+            return {k.strip().lower(): v.strip() for k, v in json.load(f).items()}
+    return {}
+
+
+def load_branch_aliases() -> Dict[str, str]:
+    if BRANCH_ALIASES_PATH.exists():
+        with open(BRANCH_ALIASES_PATH, "r", encoding="utf-8") as f:
             return {k.strip().lower(): v.strip() for k, v in json.load(f).items()}
     return {}
 
@@ -85,6 +93,41 @@ def find_duplicate_teams(teams: List[str], threshold: float = 0.85) -> List[Tupl
     return duplicates
 
 
+def normalize_branch(value: str, branch_aliases: Dict[str, str] = None) -> str:
+    """Standardize common engineering branch names and abbreviations."""
+    if not isinstance(value, str) or not value.strip():
+        return ""
+    if branch_aliases is None:
+        branch_aliases = load_branch_aliases()
+    key = re.sub(r"[^a-z0-9&\- ]", " ", value.lower())
+    key = re.sub(r"\s+", " ", key).strip()
+    if key in branch_aliases:
+        return branch_aliases[key]
+    return clean_whitespace_and_case(value)
+
+
+def normalize_year(value: str) -> str:
+    """Standardize year values like '2', '2nd', '2nd Year', 'II' -> '2nd Year'."""
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return ""
+    text = str(value).strip().lower()
+    if not text:
+        return ""
+
+    year_map = {
+        "1": "1st Year", "1st": "1st Year", "first": "1st Year", "i": "1st Year",
+        "2": "2nd Year", "2nd": "2nd Year", "second": "2nd Year", "ii": "2nd Year",
+        "3": "3rd Year", "3rd": "3rd Year", "third": "3rd Year", "iii": "3rd Year",
+        "4": "4th Year", "4th": "4th Year", "fourth": "4th Year", "iv": "4th Year",
+    }
+
+    if text in year_map:
+        return year_map[text]
+    m = re.match(r"^([1-4])\s*(st|nd|rd|th)?\s*(yr|year)?$", text)
+    if m:
+        return year_map[m.group(1)]
+
+    return clean_whitespace_and_case(text)
 
 
 def ai_resolve_college(raw_name: str) -> str:
@@ -124,6 +167,7 @@ def process_dataframe(df: pd.DataFrame, use_ai: bool = True) -> Tuple[pd.DataFra
     """Clean a registration DataFrame and return (cleaned_df, report)."""
     cleaned = df.copy()
     aliases = load_aliases()
+    branch_aliases = load_branch_aliases()
 
     report = {
         "rows": len(cleaned),
@@ -148,7 +192,6 @@ def process_dataframe(df: pd.DataFrame, use_ai: bool = True) -> Tuple[pd.DataFra
         )
         invalid_mask = ~cleaned[col].apply(is_valid_usn)
         report["invalid_usns"] = cleaned.loc[invalid_mask, col].tolist()
-       
 
     # 3. Standardize College column (aliases -> acronym -> optional AI)
     if "college" in col_map:
@@ -190,6 +233,22 @@ def process_dataframe(df: pd.DataFrame, use_ai: bool = True) -> Tuple[pd.DataFra
             col = col_map[team_key]
             cleaned[col] = cleaned[col].apply(clean_whitespace_and_case)
             report["duplicate_teams"] = find_duplicate_teams(cleaned[col].tolist())
+            break
+
+    # 5. Clean & standardize Branch column
+    for branch_key in ("branch", "department", "dept"):
+        if branch_key in col_map:
+            col = col_map[branch_key]
+            cleaned[col] = cleaned[col].apply(
+                lambda x: normalize_branch(x, branch_aliases)
+            )
+            break
+
+    # 6. Clean & standardize Year column
+    for year_key in ("year", "academic year", "yr"):
+        if year_key in col_map:
+            col = col_map[year_key]
+            cleaned[col] = cleaned[col].apply(normalize_year)
             break
 
     return cleaned, report
