@@ -37,6 +37,27 @@ def test_find_duplicate_teams():
     assert set(dupes[0]) == {"Code Wizards", "CodeWizard"}
 
 
+def test_normalize_branch():
+    mock_branches = {
+        "aiml": "AI & ML",
+        "ai-ml": "AI & ML",
+        "computer science": "CSE",
+    }
+    assert cleaner.normalize_branch("aiml", mock_branches) == "AI & ML"
+    assert cleaner.normalize_branch("AI-ML", mock_branches) == "AI & ML"
+    assert cleaner.normalize_branch("  computer science ", mock_branches) == "CSE"
+    assert cleaner.normalize_branch("", mock_branches) == ""
+
+
+def test_normalize_year():
+    assert cleaner.normalize_year("2") == "2nd Year"
+    assert cleaner.normalize_year("2nd") == "2nd Year"
+    assert cleaner.normalize_year("2nd year") == "2nd Year"
+    assert cleaner.normalize_year("II") == "2nd Year"
+    assert cleaner.normalize_year("3rd yr") == "3rd Year"
+    assert cleaner.normalize_year("") == ""
+
+
 def test_process_dataframe_without_ai(monkeypatch):
     # Use a controlled alias dict so the test doesn't depend on local aliases.json
     monkeypatch.setattr(
