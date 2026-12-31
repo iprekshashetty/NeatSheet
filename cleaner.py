@@ -76,12 +76,14 @@ def is_valid_usn(usn: str) -> bool:
 
 
 def clean_phone(value) -> str:
+    """Normalize Indian phone numbers and reject invalid lengths."""
     if value is None or (isinstance(value, float) and pd.isna(value)):
         return ""
 
     s = str(value).strip()
+    if not s:
+        return ""
 
-    # Handle numbers stored in scientific notation (e.g. 9.87654E+09) or float (9876543210.0)
     if isinstance(value, (int, float)) or re.fullmatch(r"\d+(\.\d+)?[eE][+-]?\d+", s):
         try:
             s = str(int(round(float(s))))
@@ -93,6 +95,11 @@ def clean_phone(value) -> str:
         digits = digits[2:]
     elif len(digits) == 11 and digits.startswith("0"):
         digits = digits[1:]
+
+    # Validate 10-digit Indian mobile number
+    if not re.fullmatch(r"[6-9]\d{9}", digits):
+        return f"INVALID ({digits})" if digits else "INVALID"
+
     return digits
 
 
@@ -246,12 +253,20 @@ def process_dataframe(df: pd.DataFrame, use_ai: bool = True) -> Tuple[pd.DataFra
         report["invalid_emails"] = cleaned.loc[invalid_email_mask, email_col].tolist()
 
     # 4. Clean Phone column
+    
     phone_col = find_col(
         col_map,
         ("phone", "phone number", "mobile", "mobile number", "contact", "ph no", "mob", "whatsapp", "cell"),
     )
     if phone_col:
         cleaned[phone_col] = cleaned[phone_col].apply(clean_phone)
+        invalid_phones = cleaned[phone_col][
+            cleaned[phone_col].apply(lambda x: bool(x) and not re.fullmatch(r"[6-9]\d{9}", x))
+        ]
+        cleaned.loc[invalid_phones.index, phone_col] = invalid_phones.apply(
+            lambda x: f" ({x})"
+        )
+        # e.g. summary["invalid_phones"] = len(invalid_phones)
 
     # 5. Drop exact duplicate participant rows (by USN first, else Email)
     before_dedup = len(cleaned)
