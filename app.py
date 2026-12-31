@@ -26,9 +26,9 @@ def index():
         else:
             try:
                 if file.filename.lower().endswith(".xlsx"):
-                    df = pd.read_excel(file)
+                    df = pd.read_excel(file, dtype=str)
                 elif file.filename.lower().endswith(".csv"):
-                    df = pd.read_csv(file)
+                    df = pd.read_csv(file, dtype=str)
                 else:
                     error = "Unsupported file type. Please upload .csv or .xlsx."
                     return render_template("index.html", error=error)

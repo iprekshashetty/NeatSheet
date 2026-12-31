@@ -75,11 +75,20 @@ def is_valid_usn(usn: str) -> bool:
     return bool(USN_PATTERN.match(normalized))
 
 
-def clean_phone(value: str) -> str:
-    """Normalize Indian phone numbers to a clean 10-digit string when possible."""
+def clean_phone(value) -> str:
     if value is None or (isinstance(value, float) and pd.isna(value)):
         return ""
-    digits = re.sub(r"\D", "", str(value))
+
+    s = str(value).strip()
+
+    # Handle numbers stored in scientific notation (e.g. 9.87654E+09) or float (9876543210.0)
+    if isinstance(value, (int, float)) or re.fullmatch(r"\d+(\.\d+)?[eE][+-]?\d+", s):
+        try:
+            s = str(int(round(float(s))))
+        except ValueError:
+            pass
+
+    digits = re.sub(r"\D", "", s)
     if len(digits) == 12 and digits.startswith("91"):
         digits = digits[2:]
     elif len(digits) == 11 and digits.startswith("0"):
@@ -237,7 +246,10 @@ def process_dataframe(df: pd.DataFrame, use_ai: bool = True) -> Tuple[pd.DataFra
         report["invalid_emails"] = cleaned.loc[invalid_email_mask, email_col].tolist()
 
     # 4. Clean Phone column
-    phone_col = find_col(col_map, ("phone", "phone number", "mobile", "mobile number", "contact"))
+    phone_col = find_col(
+        col_map,
+        ("phone", "phone number", "mobile", "mobile number", "contact", "ph no", "mob", "whatsapp", "cell"),
+    )
     if phone_col:
         cleaned[phone_col] = cleaned[phone_col].apply(clean_phone)
 
