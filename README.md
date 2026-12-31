@@ -2,8 +2,7 @@
 
 **NeatSheet** is a Flask-based web application that automatically cleans messy college event registration spreadsheets (CSV/Excel). It combines fast, deterministic **Pandas** rules with a **Gemini API** fallback to standardize unstructured fields—saving event organizers hours of manual cleanup.
 
-**Live Demo:** [https://neatsheet-pf1z.onrender.com/](https://neatsheet-pf1z.onrender.com/)  
-**Repository:** [https://github.com/iprekshashetty/NeatSheet](https://github.com/iprekshashetty/NeatSheet)
+**Live Demo:** [https://neatsheet-pf1z.onrender.com/](https://neatsheet-pf1z.onrender.com/)
 
 ---
 
