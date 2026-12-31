@@ -42,6 +42,8 @@ def test_normalize_branch():
         "aiml": "AI & ML",
         "ai-ml": "AI & ML",
         "computer science": "CSE",
+        "Ai & Ml": "AI & ML",
+        "Cse": "CSE",
     }
     assert cleaner.normalize_branch("aiml", mock_branches) == "AI & ML"
     assert cleaner.normalize_branch("AI-ML", mock_branches) == "AI & ML"
@@ -118,3 +120,30 @@ def test_process_dataframe_with_mocked_ai(monkeypatch):
     assert report["invalid_usns"] == []
     assert report["duplicate_teams"] == []
     assert report["colleges_standardized"] == 1
+
+
+def test_clean_phone_and_email():
+    assert cleaner.clean_phone("+91 98765-43210") == "9876543210"
+    assert cleaner.clean_phone("09876543210") == "9876543210"
+    assert cleaner.clean_email("  RAHUL@Gmail.COM ") == "rahul@gmail.com"
+    assert cleaner.is_valid_email("rahul@gmail.com") is True
+    assert cleaner.is_valid_email("not-an-email") is False
+
+
+def test_exact_row_deduplication(monkeypatch):
+    monkeypatch.setattr(cleaner, "load_aliases", lambda: {})
+    df = pd.DataFrame(
+        {
+            "Full Name": ["Rahul Sharma", "RAHUL SHARMA", "Divya Shetty"],
+            "USN": ["4SF23AI001", "4sf23ai001", "4SF23EC005"],
+            "Mail": ["rahul@gmail.com", "rahul@gmail.com", "bad-email"],
+            "Mobile": ["+91 98765-43210", "9876543210", "91-9845678901"],
+        }
+    )
+
+    cleaned_df, report = cleaner.process_dataframe(df, use_ai=False)
+
+    assert len(cleaned_df) == 2
+    assert report["duplicates_removed"] == 1
+    assert cleaned_df.loc[0, "Mobile"] == "9876543210"
+    assert report["invalid_emails"] == ["bad-email"]

@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 
 import pandas as pd
-
 import requests
 
 try:
@@ -17,6 +16,7 @@ except Exception:
 
 # Typical VTU USN pattern: e.g. 4SF23AI001
 USN_PATTERN = re.compile(r"^[1-4][A-Z]{2}\d{2}[A-Z]{2}\d{3}$")
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 CITY_NOISE = {
     "mangalore", "mangaluru", "manglore", "udupi", "mysore", "mysuru",
@@ -42,6 +42,14 @@ def load_branch_aliases() -> Dict[str, str]:
     return {}
 
 
+def find_col(col_map: Dict[str, str], candidates: Tuple[str, ...]) -> str:
+    """Return the first matching original column name from candidate aliases."""
+    for key in candidates:
+        if key in col_map:
+            return col_map[key]
+    return ""
+
+
 def clean_whitespace_and_case(value: str) -> str:
     """Trim leading/trailing spaces, collapse multiple spaces, and title-case."""
     if not isinstance(value, str):
@@ -65,6 +73,32 @@ def is_valid_usn(usn: str) -> bool:
         return False
     normalized = re.sub(r"\s+", "", usn).upper()
     return bool(USN_PATTERN.match(normalized))
+
+
+def clean_phone(value: str) -> str:
+    """Normalize Indian phone numbers to a clean 10-digit string when possible."""
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return ""
+    digits = re.sub(r"\D", "", str(value))
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    elif len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+    return digits
+
+
+def clean_email(value: str) -> str:
+    """Trim and lowercase an email address."""
+    if not isinstance(value, str):
+        return "" if pd.isna(value) else str(value).strip().lower()
+    return re.sub(r"\s+", "", value.strip().lower())
+
+
+def is_valid_email(email: str) -> bool:
+    """Basic format check for an email address."""
+    if not email:
+        return False
+    return bool(EMAIL_PATTERN.match(email))
 
 
 def match_acronym(short: str, full_name: str) -> bool:
@@ -171,7 +205,9 @@ def process_dataframe(df: pd.DataFrame, use_ai: bool = True) -> Tuple[pd.DataFra
 
     report = {
         "rows": len(cleaned),
+        "duplicates_removed": 0,
         "invalid_usns": [],
+        "invalid_emails": [],
         "duplicate_teams": [],
         "colleges_standardized": 0,
     }
@@ -180,26 +216,54 @@ def process_dataframe(df: pd.DataFrame, use_ai: bool = True) -> Tuple[pd.DataFra
     col_map = {c.lower().strip(): c for c in cleaned.columns}
 
     # 1. Clean Name column
-    if "name" in col_map:
-        col = col_map["name"]
-        cleaned[col] = cleaned[col].apply(clean_whitespace_and_case)
+    name_col = find_col(col_map, ("name", "full name", "fullname", "student name", "participant name"))
+    if name_col:
+        cleaned[name_col] = cleaned[name_col].apply(clean_whitespace_and_case)
 
     # 2. Clean & validate USN column
-    if "usn" in col_map:
-        col = col_map["usn"]
-        cleaned[col] = cleaned[col].apply(
+    usn_col = find_col(col_map, ("usn", "university seat number", "reg no", "registration number"))
+    if usn_col:
+        cleaned[usn_col] = cleaned[usn_col].apply(
             lambda x: re.sub(r"\s+", "", str(x)).upper() if pd.notna(x) else ""
         )
-        invalid_mask = ~cleaned[col].apply(is_valid_usn)
-        report["invalid_usns"] = cleaned.loc[invalid_mask, col].tolist()
+        invalid_mask = ~cleaned[usn_col].apply(is_valid_usn)
+        report["invalid_usns"] = cleaned.loc[invalid_mask, usn_col].tolist()
 
-    # 3. Standardize College column (aliases -> acronym -> optional AI)
-    if "college" in col_map:
-        col = col_map["college"]
+    # 3. Clean & validate Email column
+    email_col = find_col(col_map, ("email", "email address", "mail", "e-mail"))
+    if email_col:
+        cleaned[email_col] = cleaned[email_col].apply(clean_email)
+        invalid_email_mask = cleaned[email_col].apply(lambda e: bool(e) and not is_valid_email(e))
+        report["invalid_emails"] = cleaned.loc[invalid_email_mask, email_col].tolist()
+
+    # 4. Clean Phone column
+    phone_col = find_col(col_map, ("phone", "phone number", "mobile", "mobile number", "contact"))
+    if phone_col:
+        cleaned[phone_col] = cleaned[phone_col].apply(clean_phone)
+
+    # 5. Drop exact duplicate participant rows (by USN first, else Email)
+    before_dedup = len(cleaned)
+    if usn_col:
+        non_empty_usn = cleaned[usn_col] != ""
+        cleaned = pd.concat([
+            cleaned[non_empty_usn].drop_duplicates(subset=[usn_col], keep="first"),
+            cleaned[~non_empty_usn],
+        ]).sort_index().reset_index(drop=True)
+    elif email_col:
+        non_empty_email = cleaned[email_col] != ""
+        cleaned = pd.concat([
+            cleaned[non_empty_email].drop_duplicates(subset=[email_col], keep="first"),
+            cleaned[~non_empty_email],
+        ]).sort_index().reset_index(drop=True)
+    report["duplicates_removed"] = before_dedup - len(cleaned)
+
+    # 6. Standardize College column (aliases -> acronym -> optional AI)
+    college_col = find_col(col_map, ("college", "college name", "institution", "student college"))
+    if college_col:
         cache: Dict[str, str] = {}
         new_colleges = []
 
-        for val in cleaned[col]:
+        for val in cleaned[college_col]:
             raw = "" if pd.isna(val) else str(val).strip()
             simple = simplify_college(raw)
 
@@ -225,30 +289,24 @@ def process_dataframe(df: pd.DataFrame, use_ai: bool = True) -> Tuple[pd.DataFra
             cache[simple] = resolved
             new_colleges.append(resolved)
 
-        cleaned[col] = new_colleges
+        cleaned[college_col] = new_colleges
 
-    # 4. Clean Team column & flag fuzzy duplicates
-    for team_key in ("team", "team name", "team_name"):
-        if team_key in col_map:
-            col = col_map[team_key]
-            cleaned[col] = cleaned[col].apply(clean_whitespace_and_case)
-            report["duplicate_teams"] = find_duplicate_teams(cleaned[col].tolist())
-            break
+    # 7. Clean Team column & flag fuzzy duplicates
+    team_col = find_col(col_map, ("team", "team name", "team_name"))
+    if team_col:
+        cleaned[team_col] = cleaned[team_col].apply(clean_whitespace_and_case)
+        report["duplicate_teams"] = find_duplicate_teams(cleaned[team_col].tolist())
 
-    # 5. Clean & standardize Branch column
-    for branch_key in ("branch", "department", "dept"):
-        if branch_key in col_map:
-            col = col_map[branch_key]
-            cleaned[col] = cleaned[col].apply(
-                lambda x: normalize_branch(x, branch_aliases)
-            )
-            break
+    # 8. Clean & standardize Branch column
+    branch_col = find_col(col_map, ("branch", "department", "dept"))
+    if branch_col:
+        cleaned[branch_col] = cleaned[branch_col].apply(
+            lambda x: normalize_branch(x, branch_aliases)
+        )
 
-    # 6. Clean & standardize Year column
-    for year_key in ("year", "academic year", "yr"):
-        if year_key in col_map:
-            col = col_map[year_key]
-            cleaned[col] = cleaned[col].apply(normalize_year)
-            break
+    # 9. Clean & standardize Year column
+    year_col = find_col(col_map, ("year", "academic year", "yr"))
+    if year_col:
+        cleaned[year_col] = cleaned[year_col].apply(normalize_year)
 
     return cleaned, report
